@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>紀念日小本本</title>
+<meta name="claude:search" content="A minimal anniversary tracker like the Between app. Enter the day you got together and your partner’s birthday; it shows the day count (D+N), upcoming 100-day milestones, yearly anniversaries and birthday countdown. Data stays in the browser. Looks like a soft, simple couples’ day counter.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#fff7f7;--card:#fff;--text:#3a2a2e;--muted:#8d7a7f;--accent:#e0566f;--line:#f1dde0;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1416;--card:#271d20;--text:#f4e8ea;--muted:#a8979b;--accent:#ff7d94;--line:#3a2b2f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1b1416;--card:#271d20;--text:#f4e8ea;--muted:#a8979b;--accent:#ff7d94;--line:#3a2b2f;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;line-height:1.5}
+main{max-width:480px;margin:0 auto;padding:20px 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.hero{text-align:center}
+.hero .big{font-size:56px;font-weight:700;color:var(--accent);line-height:1.1}
+.hero .sub{color:var(--muted);font-size:14px;margin-top:6px}
+h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px}
+button{margin-top:14px;width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-size:16px;font-weight:600}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);margin-top:8px;font-weight:400}
+.row{display:flex;justify-content:space-between;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .d{color:var(--muted);font-size:13px}
+.row .n{color:var(--accent);font-weight:600;white-space:nowrap;margin-left:12px}
+.note{font-size:12px;color:var(--muted);text-align:center;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+  <div id="view"></div>
+</main>
+<script>
+const KEY='anniv-v1', DAY=864e5;
+const $=id=>document.getElementById(id);
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
+function save(d){try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}}
+function parse(s){const [y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)}
+function today(){const n=new Date();return Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())}
+function fmt(ms){const d=new Date(ms);return d.getUTCFullYear()+'/'+(d.getUTCMonth()+1)+'/'+d.getUTCDate()}
+// same month/day k years later; Feb 29 falls back to Feb 28
+function yearly(ms,k){const s=new Date(ms),y=s.getUTCFullYear()+k,m=s.getUTCMonth(),d=s.getUTCDate();
+  let t=new Date(Date.UTC(y,m,d)); if(t.getUTCMonth()!==m) t=new Date(Date.UTC(y,m,28)); return t.getTime()}
+function left(ms,t){const n=Math.round((ms-t)/DAY);return n===0?'就是今天 🎉':n+' 天後'}
+
+function render(){
+  const data=load(), v=$('view');
+  if(!data.start){ v.innerHTML=form(data); bind(); return; }
+  const t=today(), start=parse(data.start);
+  const day=Math.floor((t-start)/DAY)+1;
+  const items=[];
+  // 100-day milestones: day N falls on start + (N-1) days (start date = day 1)
+  let n=Math.max(1,Math.ceil(day/100))*100;
+  if(start+(n-1)*DAY<t) n+=100;
+  for(let i=0;i<3;i++,n+=100) items.push({label:'第 '+n+' 天',ms:start+(n-1)*DAY});
+  // yearly anniversaries
+  let k=1; while(yearly(start,k)<t) k++;
+  for(let i=0;i<2;i++,k++) items.push({label:k+' 週年',ms:yearly(start,k)});
+  // birthday
+  if(data.bday){
+    const b=parse(data.bday), by=new Date(b).getUTCFullYear();
+    let y=new Date(t).getUTCFullYear();
+    let nb=yearly(b,y-by); if(nb<t) nb=yearly(b,y+1-by);
+    const age=new Date(nb).getUTCFullYear()-by;
+    items.push({label:(data.name||'對方')+' 的生日（滿 '+age+' 歲）',ms:nb});
+  }
+  if(data.mybday){
+    const b=parse(data.mybday), by=new Date(b).getUTCFullYear();
+    let y=new Date(t).getUTCFullYear();
+    let nb=yearly(b,y-by); if(nb<t) nb=yearly(b,y+1-by);
+    const age=new Date(nb).getUTCFullYear()-by;
+    items.push({label:'我的生日（滿 '+age+' 歲）',ms:nb});
+  }
+  items.sort((a,b)=>a.ms-b.ms);
+  const yrs=Math.floor(day/365);
+  v.innerHTML=`
+  <div class="card hero">
+    <div class="sub">${data.name?'和 '+esc(data.name)+' 在一起':'在一起'}</div>
+    <div class="big">D+${day}</div>
+    <div class="sub">起算日 ${fmt(start)}（當天算第 1 天）${yrs>0?' · 已滿 '+yrs+' 年':''}</div>
+  </div>
+  <div class="card"><h2>即將到來</h2>
+    ${items.map(i=>`<div class="row"><div><div>${esc(i.label)}</div><div class="d">${fmt(i.ms)}</div></div><div class="n">${left(i.ms,t)}</div></div>`).join('')}
+  </div>
+  <button class="ghost" id="edit">編輯資料</button>
+  <div class="note">資料只存在這台裝置的瀏覽器裡</div>`;
+  $('edit').onclick=()=>{v.innerHTML=form(data);bind();};
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function form(d){return `<div class="card"><h2>紀念日設定</h2>
+  <label for="start">在一起的日子（必填）</label><input type="date" id="start" value="${d.start||''}">
+  <label for="name">對方的暱稱（選填）</label><input type="text" id="name" value="${esc(d.name||'')}">
+  <label for="bday">對方的生日（選填）</label><input type="date" id="bday" value="${d.bday||''}">
+  <label for="mybday">我的生日（選填）</label><input type="date" id="mybday" value="${d.mybday||''}">
+  <button id="save">儲存</button>
+  ${d.start?'<button class="ghost" id="cancel">取消</button>':''}</div>`}
+function bind(){
+  $('save').onclick=()=>{
+    const start=$('start').value; if(!start){$('start').focus();return;}
+    save({start,name:$('name').value.trim(),bday:$('bday').value,mybday:$('mybday').value}); render();
+  };
+  if($('cancel')) $('cancel').onclick=render;
+}
+render();
+</script>
+</body>
+</html>
